@@ -1,0 +1,191 @@
+---
+title: "Telco Churn"
+format: html
+author: "Sreekrishnan"
+---
+
+# Importing & Exploring the dataset
+
+```{python}
+import pandas as pd
+
+telco = pd.read_csv("D:\Projects\ML\WA_Fn-UseC_-Telco-Customer-Churn.csv")
+telco.head()
+```
+
+```{python}
+telco.info()
+```
+
+## Setting Customer-Id as index for better manipulation
+
+```{python}
+telco = telco.set_index("customerID")
+telco.head()
+```
+
+
+## Checking & Treating missing values
+
+```{python}
+telco.isnull().sum()
+```
+
+```{python}
+telco['TotalCharges'] = telco['TotalCharges'].fillna('0')
+```
+
+The columns with missing values are the ones which have 0 tenure so filling them with '0' as the tenure is 0 for them.
+
+## Descriptive Statistics
+
+```{python}
+telco['TotalCharges'] = pd.to_numeric(telco['TotalCharges'], errors= 'coerce')
+telco.describe()
+```
+
+```{python}
+telco.info()
+```
+
+```{python}
+num_cols = telco.select_dtypes(exclude= 'object').columns
+cat_cols = telco.select_dtypes(include= 'object').columns
+num_cols
+```
+
+
+## Basic visualizations
+
+```{python}
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+corr_mat = telco[num_cols].corr()
+
+plt.figure(figsize=(12,8))
+sns.heatmap(corr_mat, cmap = 'coolwarm', fmt = '.2f', linewidths= 0.5, annot = True)
+plt.title('Correlation Matrix')
+plt.xticks(rotation = 45)
+plt.show()
+```
+
+Obviously tenure,monthly charges and total charges are highly correlated with each other. Also, the relationship between tenure and total charges is also clear.
+
+
+```{python}
+telco['Churn'].value_counts(normalize= True)*100
+```
+
+The people who churned are less in proportion compared to non-churners.
+
+# Preparing pipeline for classification modeling
+
+
+## Importing required libraries
+
+```{python}
+from sklearn.preprocessing import LabelEncoder, StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+```
+
+
+```{python}
+
+features = telco.drop(columns= 'Churn', axis = 1)
+features['TotalCharges'] = features['TotalCharges'].fillna(0)
+features.head()
+```
+
+
+```{python}
+target = telco['Churn']
+```
+
+## Splitting the data into train and test sets
+
+```{python}
+X_train,X_test,y_train,y_test = train_test_split(features, target, test_size = 0.2, random_state= 42)
+
+X_train.shape, X_test.shape, y_train.shape, y_test.shape
+```
+
+## Preparing the preprocessor
+
+```{python}
+
+cat_cols = ['MultipleLines', 'InternetService', 'Contract', 'PaymentMethod']
+
+lab_cols = ['gender', 'SeniorCitizen', 'Partner','Dependents','PhoneService', 'OnlineSecurity', 'OnlineBackup', 'DeviceProtection', 'TechSupport', 'StreamingTV', 'StreamingMovies', 'PaperlessBilling']
+```
+
+
+```{python}
+num_cols = ['tenure', 'MonthlyCharges', 'TotalCharges']
+```
+
+```{python}
+preprocess = ColumnTransformer([
+    ('num', StandardScaler(), num_cols),
+    ('cat', OneHotEncoder(sparse_output=False, handle_unknown='ignore', drop='first'), cat_cols),
+    ('lab', OneHotEncoder(sparse_output=False, handle_unknown='ignore', drop='if_binary'), lab_cols)
+])
+preprocess
+```
+
+## Preparing the Pipeline
+
+```{python}
+pipeline_log = Pipeline([
+    ('preprocessor', preprocess),
+    ('log_model', LogisticRegression(max_iter= 1000))
+])
+
+pipeline_log
+```
+
+
+## Fitting the model
+
+
+```{python}
+
+pipeline_log.fit(X_train, y_train)
+```
+
+## Predicting on test data
+
+```{python}
+y_pred = pipeline_log.predict(X_test)
+y_pred
+```
+
+```{python}
+
+pipeline_log.score(X_test, y_test)
+```
+
+
+## Prining the confusion matrix
+
+```{python}
+from sklearn.metrics import confusion_matrix
+
+print(f"Confusion Matrix:\n {confusion_matrix(y_test, y_pred)}")
+```
+
+The model has correctly predicted 934 non churners but there were errors in 102 churners & 150 non-churners which could be costly mistake in the business decision making. We can improve the model by tuning the hyperparameters or using better algorithm like XGBoost.
+
+## Printing the classification report
+
+```{python}
+from sklearn.metrics import classification_report
+
+print(classification_report(y_test, y_pred))
+```
+
+
+Conclusion - We can conclude by saying that the model is overall good at predicting the non-churners still the numbers can be improved by fine tuning.
